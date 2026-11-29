@@ -108,7 +108,8 @@ export function closeQueueSnapshot(channelId: string): void {
  */
 export function watchOpenQueueCheap(
   channelId: string,
-  onChange: (list: SongRequest[], fromCache: boolean) => void,
+  /** snapAt = updatedAt ของใบสรุปที่ได้มา (ไม่มีตอนฟังคิวจริงแทน) — widget ใช้เทียบว่าสายสดตามทันไหม */
+  onChange: (list: SongRequest[], fromCache: boolean, snapAt?: string) => void,
   onError?: (e: Error) => void,
 ): () => void {
   const r = channelId ? ref(channelId) : null;
@@ -137,7 +138,7 @@ export function watchOpenQueueCheap(
         const list = data.songs
           .slice()
           .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
-        onChange(list, snap.metadata.fromCache);
+        onChange(list, snap.metadata.fromCache, data.updatedAt);
         // ไม่มีใครเขียนซ้ำจนเลยเวลา = ตัวเล่นปิดไปเงียบๆ → กลับไปฟังคิวจริงเอง
         staleTimer = window.setTimeout(useExact, Date.parse(data.updatedAt) + STALE_MS - Date.now());
       } else if (!snap.metadata.fromCache) {

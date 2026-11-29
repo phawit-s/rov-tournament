@@ -3,9 +3,15 @@
 import { useEffect, useState } from "react";
 import { useHashParam } from "@/hooks/useClient";
 import { useWidgetOptions } from "@/hooks/useWidgetOptions";
-import { hasBackend } from "@/lib/backend/firebase";
+import { disableNetwork, enableNetwork } from "firebase/firestore";
+import { getDb, hasBackend } from "@/lib/backend/firebase";
 import { fetchChannelOnce, watchChannel } from "@/lib/channel/store";
-import { fetchQueueSnapshot, isFresh, watchOpenQueueCheap } from "@/lib/song/snapshot";
+import {
+  HEARTBEAT_MS,
+  fetchQueueSnapshot,
+  isFresh,
+  watchOpenQueueCheap,
+} from "@/lib/song/snapshot";
 import { fetchOpenSongQueue, fetchPlayingSong, splitQueue } from "@/lib/song/store";
 import type { SongRequest } from "@/lib/song/types";
 import NowPlayingCard, {
@@ -45,6 +51,25 @@ const SNAPSHOT_RETRY_MS = 5 * 60_000;
 
 /** ล้มติดกันก็ถอยห่างขึ้นเรื่อยๆ ไม่ยิงซ้ำรัวๆ ใส่ฐานข้อมูลที่กำลังมีปัญหา (เช่นโควตาหมด) */
 const MAX_BACKOFF_MS = 5 * 60_000;
+
+/*
+  ตัวตรวจความสด — สายสดของ SDK ค้างเงียบได้หลังจากต่อติดไปแล้ว
+  29 พ.ย. 2569 (bammmmyyi ใน TikTok LIVE Studio): widget ค้างที่เพลงที่จบไปแล้ว
+  ขณะที่ตัวเล่นเปลี่ยนไปอีกสามเพลง และคิวสรุปบนเซิร์ฟเวอร์ถูกต้องตลอด
+  SDK ไม่ส่ง error อะไรมา ส่วนทางสำรองข้างบนก็ปิดไปตั้งแต่ได้ข้อมูลครั้งแรกแล้ว
+
+  จึงถามใบสรุปผ่าน REST เอง (1 read) เฉพาะตอนที่ "ควรมีอะไรเปลี่ยนแล้ว"
+    - เพลงที่เล่นอยู่เลยเวลาจบมาเกิน OVERDUE_MS (playedAt + duration)
+    - หรือสายสดเงียบเกิน HEARTBEAT_MS + SILENT_GRACE_MS (ตัวเล่นเขียนซ้ำทุก 10 นาทีแม้ไม่มีอะไรเปลี่ยน)
+  สายสดปกติ ของใหม่มาถึงก่อนเวลาเช็คเสมอ จึงไม่เสียค่าอ่านเลย
+  เซิร์ฟเวอร์มีใบที่ใหม่กว่า = ค้างจริง → โชว์ของจาก REST แล้วสั่ง SDK ต่อใหม่ทั้งสาย
+  ใบเท่าเดิม (สตรีมเมอร์หยุดเพลงไว้) → ถอยห่างขึ้นเรื่อยๆ ถึง MAX_BACKOFF_MS
+*/
+const CHECK_EVERY_MS = 10_000;
+const OVERDUE_MS = 25_000;
+const SILENT_GRACE_MS = 60_000;
+/** สั่ง SDK ต่อใหม่ได้ไม่ถี่กว่านี้ — ถ้าต่อใหม่แล้วยังค้าง ก็ยังโชว์ของจาก REST ได้อยู่ */
+const RECONNECT_GAP_MS = 2 * 60_000;
 
 /** อ้างอิงคงที่ ไม่งั้นคิวว่างจะเป็นอาร์เรย์ใหม่ทุกเรนเดอร์แล้ววนไม่จบ */
 const EMPTY: SongRequest[] = [];
@@ -132,11 +157,31 @@ export default function SongWidget() {
     let stopped = false;
     let poll = 0;
 
+    /* ของที่ตัวตรวจความสดใช้เทียบ — อยู่นอก state เพราะ interval ต้องเห็นค่าล่าสุดเสมอ */
+    let shown: SongRequest[] = EMPTY;
+    /** updatedAt ของใบสรุปที่โชว์อยู่ (ทั้งจาก SDK และจาก REST) */
+    let shownSnapAt = "";
+    /** SDK ส่งของจากเซิร์ฟเวอร์มาครั้งล่าสุดเมื่อไร */
+    let heardAt = Date.now();
+    /** ห้ามเช็คก่อนเวลานี้ — ถอยห่างตอนถามแล้วไม่มีอะไรใหม่ */
+    let checkAfter = 0;
+    let quietChecks = 0;
+    let reconnectedAt = 0;
+
     // คิวสรุปใบเดียวถ้าตัวเล่นเปิดอยู่ ไม่งั้นคิวจริง (lib/song/snapshot.ts) — widget เปิดค้างทั้งไลฟ์
     const stopQueue = watchOpenQueueCheap(
       channelId,
-      (list, fromCache) => {
+      (list, fromCache, snapAt) => {
+        // SDK ส่งใบที่เก่ากว่าที่ตัวตรวจเพิ่งดึงมา (แคชของสายที่ค้าง) — อย่าย้อนจอกลับไปเพลงเก่า
+        if (snapAt && shownSnapAt && Date.parse(snapAt) < Date.parse(shownSnapAt)) return;
+        shown = list;
+        if (snapAt) shownSnapAt = snapAt;
         setQueue(list);
+        if (!fromCache) {
+          heardAt = Date.now();
+          quietChecks = 0;
+          checkAfter = 0;
+        }
         if (!fromCache && !live) {
           live = true;
           window.clearTimeout(poll);
@@ -223,12 +268,77 @@ export default function SongWidget() {
     };
     poll = window.setTimeout(pull, FALLBACK_MS);
 
+    /* ตัวตรวจความสด (เหตุผลอยู่ที่ค่าคงที่ CHECK_EVERY_MS ด้านบน) — ทำงานเฉพาะหลังสายสดต่อติดแล้ว
+       ก่อนหน้านั้นทางสำรอง pull ดูแลอยู่ */
+    let checking = false;
+    const freshness = window.setInterval(async () => {
+      const now = Date.now();
+      if (!live || stopped || checking || now < checkAfter) return;
+      const playing = shown.find((s) => s.status === "playing");
+      const endsAt =
+        playing?.playedAt && playing.duration
+          ? Date.parse(playing.playedAt) + playing.duration * 1000
+          : NaN;
+      const overdue = Number.isFinite(endsAt) && now > endsAt + OVERDUE_MS;
+      const silent = now - heardAt > HEARTBEAT_MS + SILENT_GRACE_MS;
+      if (!overdue && !silent) return;
+
+      checking = true;
+      try {
+        /** คิวที่ถูกต้องกว่าที่โชว์อยู่ — null = ไม่มีอะไรใหม่ */
+        let truth: SongRequest[] | null = null;
+        const snap = await fetchQueueSnapshot(channelId);
+        if (stopped) return;
+        if (snap && isFresh(snap)) {
+          // ตัวเล่นเปิดอยู่ — ใบสรุปใบเดียวพอ ใหม่กว่าใบที่โชว์ = SDK ตามไม่ทัน
+          if (!shownSnapAt || Date.parse(snap.updatedAt) > Date.parse(shownSnapAt)) {
+            truth = snap.songs;
+            shownSnapAt = snap.updatedAt;
+          }
+        } else {
+          /* ตัวเล่นปิดอยู่ (ใบสรุป closed/เก่า) — widget ฟังคิวจริงแทน ไม่มี updatedAt ให้เทียบ
+             ถามแค่เพลงที่กำลังเล่น (1 read) ต่างจากที่โชว์ค่อยดึงทั้งคิว */
+          const onAir = await fetchPlayingSong(channelId);
+          if (stopped) return;
+          if ((onAir?.id ?? null) !== (playing?.id ?? null)) {
+            truth = await fetchOpenSongQueue(channelId);
+          }
+        }
+        if (stopped) return;
+        if (truth) {
+          // ค้างจริง — โชว์ของที่ถูกต้องทันที แล้วให้ SDK ต่อใหม่
+          shown = truth;
+          setQueue(truth);
+          quietChecks = 0;
+          checkAfter = now + CHECK_EVERY_MS * 3;
+          const db = getDb();
+          if (db && now - reconnectedAt > RECONNECT_GAP_MS) {
+            reconnectedAt = now;
+            void disableNetwork(db)
+              .then(() => enableNetwork(db))
+              .catch(() => undefined);
+          }
+        } else {
+          // ไม่มีอะไรใหม่ (หยุดเพลงไว้ / ตัวเล่นปิด) — เว้นห่างขึ้นเรื่อยๆ
+          quietChecks += 1;
+          checkAfter = now + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (quietChecks - 1));
+        }
+      } catch {
+        // REST ก็ไม่ผ่าน (เน็ตหลุด) — รอรอบหน้า ไม่ล้างจอ
+        quietChecks += 1;
+        checkAfter = now + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (quietChecks - 1));
+      } finally {
+        checking = false;
+      }
+    }, CHECK_EVERY_MS);
+
     return () => {
       stopped = true;
       stopQueue();
       stopChannel();
       window.clearTimeout(stall);
       window.clearTimeout(poll);
+      window.clearInterval(freshness);
     };
   }, [channelId]);
 
