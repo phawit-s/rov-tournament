@@ -12,7 +12,7 @@ import { splitQueue } from "@/lib/song/store";
 import { DEFAULT_SONG_CONFIG } from "@/lib/song/types";
 import { IconArrowLeft } from "../ui/icons";
 import { Badge, EmptyState, LiveBadge, Skeleton } from "../ui/kit";
-import Stage from "./Stage";
+import RequestHero from "./RequestHero";
 import { QueueList, RequestForm } from "./SongRequestPanel";
 
 /**
@@ -20,7 +20,7 @@ import { QueueList, RequestForm } from "./SongRequestPanel";
  *
  * เปิดจากมือถือเป็นหลัก (สแกน QR บนไลฟ์) ลำดับบนมือถือจึงเป็น
  * ช่องไหน → กำลังเล่นอะไร → ฟอร์มขอเพลง → คิว
- * จอกว้างแยกสองคอลัมน์: ซ้ายช่อง + เวที (ติดอยู่กับที่) ขวาฟอร์ม + คิว
+ * จอกว้างแยกสองคอลัมน์: ซ้ายฉากเพลง (ช่อง + เพลงที่เล่นอยู่) ขวาแผ่นฟอร์ม + คิว
  */
 export default function SongRequestView() {
   const idParam = useHashParam("ch");
@@ -93,18 +93,19 @@ function RequestScreen({ channel }: { channel: Channel }) {
   const live = channel.live?.isLive ? channel.live.url : null;
   const name = channel.name || channel.handle;
 
+  /* ชื่อช่องเล็กกว่าชื่อเพลง — บนฉากเพลง ของเด่นคือเพลงที่เล่นอยู่ ช่องเป็นแค่บอกว่าอยู่ที่ไหน */
   const header = (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-3.5">
       {avatar ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={avatar} alt="" className="h-16 w-16 shrink-0 rounded-full bg-fill object-cover" />
+        <img src={avatar} alt="" className="h-13 w-13 shrink-0 rounded-full bg-fill object-cover" />
       ) : (
-        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-fill text-2xl font-bold text-muted">
+        <span className="grid h-13 w-13 shrink-0 place-items-center rounded-full bg-fill text-xl font-bold text-muted">
           {name.slice(0, 1).toUpperCase()}
         </span>
       )}
       <div className="min-w-0">
-        <h1 className="truncate text-headline font-bold">{name}</h1>
+        <h1 className="truncate text-xl leading-tight font-bold">{name}</h1>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           {channel.handle && <span className="text-sm text-muted">@{channel.handle}</span>}
           {config.enabled ? <Badge tone="open">เปิดรับเพลง</Badge> : <Badge>ปิดรับเพลงอยู่</Badge>}
@@ -129,39 +130,44 @@ function RequestScreen({ channel }: { channel: Channel }) {
   }
 
   /*
-    จอกว้าง: ซ้าย = ช่อง + เวที (ติดอยู่กับที่) · ขวา = ฟอร์มขอเพลง + คิว บนแผ่นขาว
-    เดิมฟอร์มอยู่ใต้เวทีในคอลัมน์ซ้ายที่ติดอยู่กับที่ ซึ่งสูงเกินจอ (~1,000px) — คิวยาวเมื่อไร
-    ปุ่ม "ส่งเข้าคิว" เลื่อนลงไปไม่ถึงจนสุดหน้า ส่วนคอลัมน์ขวามีแต่คิวลอยบนพื้นเทาดูโหรงเหรง
-    ตอนนี้คอลัมน์ซ้ายสั้นพอจะอยู่ในจอ ฟอร์มอยู่บนสุดของขวาเห็นทันทีโดยไม่ต้องเลื่อน
-    แผ่นขาว (surface) ตาม DESIGN.md ข้อ 5 — ช่องกรอกสีโปร่งบนพื้นขาวอ่านง่ายกว่าบนพื้นเทา
-    มือถือลำดับเดิม: ช่อง → เวที → ฟอร์ม → คิว
+    สองชั้น: ฉากเพลง (มืด สีจากปก) กับแผ่นงาน (ขาว ฟอร์ม + คิว ในแผ่นเดียว)
+    - ฉากเพลงคือของเดียวที่มีสี ทั้งหน้าใส่สีของเพลงที่เล่นบนไลฟ์ตอนนี้ ที่เหลือเงียบ
+    - ฟอร์มกับคิวอยู่แผ่นเดียวกัน คั่นด้วยเส้น — รอบก่อนเป็นการ์ดขาวสามใบเรียงกัน (เวที ฟอร์ม คิว)
+      ผู้ใช้บอกว่ายังไม่ทันสมัย การ์ดเงาเท่ากันวางเรียงคือหน้าตาเทมเพลต
+    มือถือ: ฉากเต็มขอบจอใต้แถบบน แผ่นงานเลื่อนขึ้นทับขอบล่างของฉาก (-mt-8)
+    จอกว้าง: ซ้ายฉาก (sticky เฉพาะจอที่สูงพอ — ดู tall ใน globals.css) ขวาแผ่นงาน ฟอร์มอยู่บนสุดเห็นทันที
+    คอลัมน์ซ้ายแคบกว่า (5:6) ให้ฉากสั้นพอจะอยู่ในจอทั้งก้อน
     วิธีลัดคิวพับอยู่ในปุ่มข้างหัวข้อคิว (QueueList) — ห้ามกลับไปไว้ใต้ฟอร์มเป็นแผ่นใหญ่ ผู้ใช้บอกว่าเกะกะ
   */
   return (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-      <div className="min-w-0 space-y-8 lg:sticky lg:top-24 lg:self-start">
-        <div className="space-y-3">
-          <BackLink />
-          {header}
-        </div>
-        <Stage
+    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-10">
+      <div className="min-w-0 tall:sticky tall:top-24">
+        <RequestHero
           song={playing}
+          top={
+            <div className="space-y-2">
+              <BackLink />
+              {header}
+            </div>
+          }
           empty={
-            <>
-              <p className="text-lg font-bold">ยังไม่มีเพลงที่กำลังเล่น</p>
-              <p className="mt-1 text-muted">ขอเพลงแรกได้เลย สตรีมเมอร์จะเปิดตามคิว</p>
-            </>
+            loaded ? (
+              <div className="py-6">
+                <p className="text-lg font-bold">ยังไม่มีเพลงที่กำลังเล่น</p>
+                <p className="mt-1 text-muted">ขอเพลงแรกได้เลย สตรีมเมอร์จะเปิดตามคิว</p>
+              </div>
+            ) : (
+              // คิวยังไม่มา ยังไม่รู้ว่ามีเพลงเล่นอยู่ไหม — อย่าเพิ่งบอกว่า "ไม่มีเพลง"
+              <Skeleton className="aspect-video w-full rounded-art" />
+            )
           }
         />
       </div>
 
-      <div className="min-w-0 space-y-6 lg:pt-14">
-        <div className="surface p-5 sm:p-6">
-          <RequestForm channel={channel} config={config} queue={queue} queued={queued} />
-        </div>
-        <div className="surface px-5 pt-5 pb-2 sm:px-6 sm:pt-6">
-          <QueueList channelId={channel.id} queued={queued} loading={!loaded} config={config} />
-        </div>
+      <div className="surface relative z-10 -mt-8 min-w-0 p-5 sm:p-7 lg:mt-0">
+        <RequestForm channel={channel} config={config} queue={queue} queued={queued} />
+        <hr className="-mx-5 my-7 border-line sm:-mx-7" />
+        <QueueList channelId={channel.id} queued={queued} loading={!loaded} config={config} />
       </div>
     </div>
   );
@@ -179,17 +185,26 @@ function BackLink({ label = "ช่องอื่น" }: { label?: string }) {
   );
 }
 
+/** โครงตอนหาช่อง — เป็นฉากเพลงเปล่าโทนกลาง หน้าจะได้ไม่กระพริบจากขาวเป็นมืดตอนช่องมา */
 function LoadingScreen() {
   return (
-    <div className="max-w-[40rem] space-y-8" aria-busy="true">
-      <div className="flex items-center gap-4">
-        <Skeleton className="h-16 w-16 rounded-full" />
-        <div className="flex-1 space-y-2">
-          <Skeleton className="h-7 w-1/2" />
-          <Skeleton className="h-4 w-1/3" />
-        </div>
-      </div>
-      <Skeleton className="aspect-video w-full rounded-stage" />
+    <div
+      aria-busy="true"
+      className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-10"
+    >
+      <RequestHero
+        song={null}
+        top={
+          <div className="flex items-center gap-3.5 pt-13">
+            <Skeleton className="h-13 w-13 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-6 w-1/2" />
+              <Skeleton className="h-4 w-1/3" />
+            </div>
+          </div>
+        }
+        empty={<Skeleton className="aspect-video w-full rounded-art" />}
+      />
     </div>
   );
 }

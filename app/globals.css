@@ -26,7 +26,15 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-@theme {
+/* จอกว้างที่สูงพอ — ของที่ sticky ต้องอยู่ในจอทั้งก้อน ไม่งั้นส่วนล่างเลื่อนไม่ถึงเลย (จอโน้ตบุ๊กเตี้ย) */
+@custom-variant tall (@media (min-width: 64rem) and (min-height: 46rem));
+
+/*
+  inline = คลาสสี (text-ink, bg-fill ...) อ่าน var(--c-*) ตรงที่ใช้ ไม่ใช่ค่าที่คิดไว้ครั้งเดียวที่ :root
+  ไม่งั้นพลิกธีมได้แค่ทั้งหน้า (data-theme บน <html>) — กล่องที่ตั้ง data-theme="dark" เอง
+  เช่นฉากเพลงบนหน้าขอเพลง (components/song/RequestHero.tsx) ตัวหนังสือจะยังดำอยู่บนพื้นเข้ม
+*/
+@theme inline {
   --color-canvas: var(--c-canvas);
   --color-fill: var(--c-fill);
   --color-fill-2: var(--c-fill-2);
@@ -39,8 +47,9 @@
   --color-live: var(--c-live);
   --color-open: var(--c-open);
   --color-danger: var(--c-danger);
+}
 
-
+@theme {
   --font-sans: var(--font-anuphan), "Segoe UI", system-ui, sans-serif;
 
   /* ตัวบางกว่า 400 อ่านยากบนจอ — ปิดทางไว้เลย ใครเผลอเขียน font-light ก็ได้ 400 */
@@ -269,6 +278,16 @@ input[type="radio"] {
 }
 .slide-in {
   animation: slide-in 0.32s var(--ease-out-soft) both;
+}
+
+/* จางเข้าจาก 0 ไปค่า opacity ของตัวมันเอง (ไม่มี to = ใช้ค่าปกติของธาตุ) — ปกเบลอหลังฉากเพลงตอนเปลี่ยนเพลง */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: fade-in 0.6s ease both;
 }
 
 /* แถบเสียงเต้น = "กำลังเล่นอยู่" ของเดียวที่ขยับเองได้ เพราะมันคือข้อมูล */
