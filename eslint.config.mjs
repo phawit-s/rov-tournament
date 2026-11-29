@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // ไฟล์ที่ bridge/build/build-exe.mjs รวมไว้ทำ exe (อยู่ใน bridge/.gitignore) ไม่ใช่โค้ดที่เขียนเอง
+    "bridge/dist/**",
   ]),
 ]);
 
