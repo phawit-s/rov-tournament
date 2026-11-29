@@ -97,7 +97,16 @@ export function watchSongQueue(
   channelId: string,
   /** fromCache = SDK ตอบจากแคชเพราะยังไม่ได้คำตอบจากเซิร์ฟเวอร์ (ต่อไม่ติด/กำลังต่อ) */
   onChange: (list: SongRequest[], fromCache: boolean) => void,
-  options?: { onlyOpen?: boolean; onError?: (e: Error) => void },
+  options?: {
+    onlyOpen?: boolean;
+    onError?: (e: Error) => void;
+    /**
+     * ยิงซ้ำตอนเปลี่ยนแค่ metadata ด้วย — ต้องใช้ถ้าคนเรียกรอ fromCache เป็น false
+     * คิวบนเซิร์ฟเวอร์เหมือนในแคชทุกใบ Firestore จะไม่ยิงซ้ำตอนยืนยัน (fromCache true → false)
+     * คนที่รออยู่จึงรอตลอดไป ไม่คิดค่าอ่านเพิ่ม แต่ยิงบ่อยขึ้น (ทุกครั้งที่เขียนเองมีสองรอบ) จึงไม่เปิดให้ทุกคน
+     */
+    metadata?: boolean;
+  },
 ): () => void {
   const db = getDb();
   if (!db || !channelId) {
@@ -114,6 +123,7 @@ export function watchSongQueue(
 
   return onSnapshot(
     q,
+    { includeMetadataChanges: options?.metadata === true },
     (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SongRequest);
       list.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));

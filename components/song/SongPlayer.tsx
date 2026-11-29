@@ -227,6 +227,10 @@ export function SongPlayerCore({
       },
       {
         onlyOpen: true,
+        /* openFresh กันไม่ให้เขียนคิวสรุปจากของในแคช — ต้องได้ยินตอนเซิร์ฟเวอร์ยืนยันด้วย
+           ไม่งั้นเปิดสตูดิโอแล้วคิวยังเหมือนในแคช จะไม่ได้เขียนคิวสรุปเลยจนกว่าคิวจะเปลี่ยน
+           ระหว่างนั้นคนดู widget และ Worker ต้องอ่านคิวจริงทั้งก้อนแทน */
+        metadata: true,
         onError: () => {
           setOpenSongs(EMPTY);
           setOpenFresh(false);

@@ -128,8 +128,17 @@ export function watchOpenQueueCheap(
     exact = null;
   };
 
+  /*
+    includeMetadataChanges — ต้องมี ไม่งั้นคิวค้างเป็นโครงเทาตลอดไป (เจอ 29 พ.ย. 2569)
+    ด้านล่างไม่ตัดสินจากใบในแคชที่ไม่สด รอให้เซิร์ฟเวอร์ยืนยันก่อน แต่ถ้าใบบนเซิร์ฟเวอร์เหมือนในแคชทุกตัว
+    (เช่นตัวเล่นปิดอยู่ closed: true ตั้งแต่รอบก่อนที่คนดูเปิดหน้า) Firestore จะไม่ยิงซ้ำ เพราะเปลี่ยนแค่
+    metadata (fromCache true → false) เลยไม่มีใครเรียก useExact หน้าขอเพลงจึงโหลดไม่จบ
+    ส่วน widget ที่ได้ใบสดจากแคชก็จะไม่เคยรู้ว่าสายสดต่อติด แล้วถามทางสำรอง REST ไปเรื่อยๆ
+    เหตุการณ์ที่เปลี่ยนแค่ metadata ไม่คิดค่าอ่านเพิ่ม
+  */
   const stopSnap = onSnapshot(
     r,
+    { includeMetadataChanges: true },
     (snap) => {
       window.clearTimeout(staleTimer);
       const data = snap.exists() ? (snap.data() as QueueSnapshot) : null;

@@ -309,7 +309,7 @@ export function RequestForm({
                   void runSearch();
                 }
               }}
-              placeholder={searchOn ? "วางลิงก์ YouTube หรือพิมพ์ชื่อเพลง" : "วางลิงก์ YouTube"}
+              placeholder={searchOn ? "ลิงก์ YouTube หรือชื่อเพลง" : "วางลิงก์ YouTube"}
               // แป้นแบบ url บนมือถือไม่มีช่องว่างดีๆ ให้พิมพ์ชื่อเพลง
               inputMode={searchOn ? "search" : "url"}
               enterKeyHint={searchOn ? "search" : undefined}

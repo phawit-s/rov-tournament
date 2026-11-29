@@ -20,7 +20,7 @@ import { QueueList, RequestForm } from "./SongRequestPanel";
  *
  * เปิดจากมือถือเป็นหลัก (สแกน QR บนไลฟ์) ลำดับบนมือถือจึงเป็น
  * ช่องไหน → กำลังเล่นอะไร → ฟอร์มขอเพลง → คิว
- * จอกว้างแยกสองคอลัมน์: ซ้ายเวที + ฟอร์ม (ติดอยู่กับที่) ขวาคิวยาวๆ
+ * จอกว้างแยกสองคอลัมน์: ซ้ายช่อง + เวที (ติดอยู่กับที่) ขวาฟอร์ม + คิว
  */
 export default function SongRequestView() {
   const idParam = useHashParam("ch");
@@ -128,8 +128,17 @@ function RequestScreen({ channel }: { channel: Channel }) {
     );
   }
 
+  /*
+    จอกว้าง: ซ้าย = ช่อง + เวที (ติดอยู่กับที่) · ขวา = ฟอร์มขอเพลง + คิว บนแผ่นขาว
+    เดิมฟอร์มอยู่ใต้เวทีในคอลัมน์ซ้ายที่ติดอยู่กับที่ ซึ่งสูงเกินจอ (~1,000px) — คิวยาวเมื่อไร
+    ปุ่ม "ส่งเข้าคิว" เลื่อนลงไปไม่ถึงจนสุดหน้า ส่วนคอลัมน์ขวามีแต่คิวลอยบนพื้นเทาดูโหรงเหรง
+    ตอนนี้คอลัมน์ซ้ายสั้นพอจะอยู่ในจอ ฟอร์มอยู่บนสุดของขวาเห็นทันทีโดยไม่ต้องเลื่อน
+    แผ่นขาว (surface) ตาม DESIGN.md ข้อ 5 — ช่องกรอกสีโปร่งบนพื้นขาวอ่านง่ายกว่าบนพื้นเทา
+    มือถือลำดับเดิม: ช่อง → เวที → ฟอร์ม → คิว
+    วิธีลัดคิวพับอยู่ในปุ่มข้างหัวข้อคิว (QueueList) — ห้ามกลับไปไว้ใต้ฟอร์มเป็นแผ่นใหญ่ ผู้ใช้บอกว่าเกะกะ
+  */
   return (
-    <div className="grid gap-10 lg:grid-cols-2 lg:gap-14">
+    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
       <div className="min-w-0 space-y-8 lg:sticky lg:top-24 lg:self-start">
         <div className="space-y-3">
           <BackLink />
@@ -144,13 +153,15 @@ function RequestScreen({ channel }: { channel: Channel }) {
             </>
           }
         />
-        <RequestForm channel={channel} config={config} queue={queue} queued={queued} />
       </div>
 
-      {/* วิธีลัดคิวพับอยู่ในปุ่มข้างหัวข้อคิว — ไม่ใส่ในคอลัมน์ซ้าย คอลัมน์นั้นติดอยู่กับที่บนจอกว้าง
-          ยาวเกินจอเมื่อไรส่วนล่างจะเลื่อนไม่ถึง */}
-      <div className="min-w-0 lg:pt-14">
-        <QueueList channelId={channel.id} queued={queued} loading={!loaded} config={config} />
+      <div className="min-w-0 space-y-6 lg:pt-14">
+        <div className="surface p-5 sm:p-6">
+          <RequestForm channel={channel} config={config} queue={queue} queued={queued} />
+        </div>
+        <div className="surface px-5 pt-5 pb-2 sm:px-6 sm:pt-6">
+          <QueueList channelId={channel.id} queued={queued} loading={!loaded} config={config} />
+        </div>
       </div>
     </div>
   );
