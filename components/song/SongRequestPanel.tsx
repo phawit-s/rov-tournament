@@ -23,7 +23,7 @@ import { lookupVideo, thumbUrl, videoIdFrom, watchUrl, type YoutubeInfo } from "
 import Button from "../ui/Button";
 import Cover from "../ui/Cover";
 import { toast } from "../ui/Toast";
-import { IconCheck, IconClose, IconExternal } from "../ui/icons";
+import { IconCheck, IconChevronDown, IconClose, IconExternal } from "../ui/icons";
 import { Badge, Input, Skeleton } from "../ui/kit";
 
 /** หน่วงก่อนถาม YouTube — คนวางลิงก์ทีเดียวจบ แต่คนพิมพ์เองจะยิงรัวถ้าไม่หน่วง */
@@ -487,53 +487,48 @@ export function RequestForm({
   );
 }
 
+/** ช่องนี้เปิดลัดคิวไว้ทางไหนบ้าง — ไม่มีสักทาง = ไม่ต้องโชว์อะไรเลย */
+const skipWays = (config?: SongConfig) => ({
+  giftMin: config?.giftSkip?.min ?? 0,
+  donateMin: config?.paidSkip?.min ?? 0,
+});
+
 /**
- * ทางลัดคิว — โชว์เฉพาะช่องที่เปิดไว้อย่างน้อยหนึ่งทาง
+ * วิธีลัดคิว — แผงที่กางจากปุ่ม "วิธีลัดคิว" ข้างหัวข้อคิว
  *
- * แยกออกจากฟอร์ม: ฟอร์มคือทางขอฟรีที่ทุกคนใช้ ส่วนนี้เป็นทางเลือก เดิมเป็นกล่องเทาสองกล่อง
- * ซ้อนท้ายปุ่มส่ง ย่อหน้ายาว พูดซ้ำกัน และจอกว้างจมอยู่ท้ายคอลัมน์ซ้ายที่ติดอยู่กับที่
- * (ยาวเกินจอเมื่อไรส่วนล่างเลื่อนไม่ถึง) ตอนนี้จอกว้างวางเหนือคิว ซึ่งเป็นที่ที่คนเห็นว่า
- * เพลงลัดคิวไปอยู่ตรงไหน มือถือต่อจากฟอร์ม
- *
- * แต่ละทางเป็นแถว (DESIGN.md ข้อ 3) ชื่อแถวคือวิธีกับยอดในประโยคเดียว เพราะยอดคือสิ่งที่คนดูใช้ตัดสินใจ
- * ไม่ใส่เลขลำดับ — สองทางนี้เลือกทางใดทางหนึ่ง ไม่ใช่ขั้นตอน
+ * รอบแรก (28 พ.ย.) เป็นแผ่นขาวใหญ่เหนือคิว ผู้ใช้บอกว่าเกะกะ — คิวคือของหลักของคอลัมน์นั้น
+ * ทางลัดเป็นเรื่องรองที่คนสนใจจะกดดูเอง จึงพับไว้เป็นปุ่มเล็ก กางแล้วเป็นแถวสั้นๆ บนพื้นเทา
+ * แต่ละทางเป็นแถว ชื่อแถวคือวิธีกับยอด (ยอดคือสิ่งที่คนดูใช้ตัดสินใจ) ไม่ใส่เลขลำดับ — เลือกทางเดียว
  * ของขวัญมาก่อน คนดูส่วนใหญ่มาจากไลฟ์ TikTok
  */
-export function SkipOptions({ config }: { config: SongConfig }) {
-  const giftMin = config.giftSkip?.min ?? 0;
-  const donateMin = config.paidSkip?.min ?? 0;
-  if (!(giftMin > 0) && !(donateMin > 0)) return null;
+function SkipPanel({ config, id }: { config: SongConfig; id: string }) {
+  const { giftMin, donateMin } = skipWays(config);
   const donateHref = easyDonateUrl(config.paidSkip?.user);
-
   return (
-    <section aria-labelledby="skip-title" className="surface px-5 pt-5 pb-2 sm:px-6 sm:pt-6">
-      <h2 id="skip-title" className="text-lg font-bold">
-        อยากให้เพลงขึ้นก่อน
-      </h2>
-      <p className="mt-1 text-sm text-muted">เพลงที่ลัดคิวได้เล่นก่อนเพลงที่ขอฟรีทุกเพลง</p>
-
-      <ul className="rows mt-2">
+    <div id={id} className="mt-3 mb-5 rounded-field bg-fill px-4 text-sm">
+      <p className="border-b border-line py-3 text-muted">
+        เพลงที่ลัดคิวได้เล่นก่อนเพลงที่ขอฟรีทุกเพลง
+      </p>
+      <ul className="rows">
         {giftMin > 0 && (
-          <li className="py-4">
-            <p className="font-medium">
+          <li className="py-3">
+            <p className="font-medium text-ink">
               ส่งของขวัญใน TikTok ครบ <span className="num">{coins(giftMin)}</span>
             </p>
-            <p className="mt-1 max-w-prose text-sm text-muted">
-              ขอเพลงจากหน้านี้โดยใส่ชื่อผู้ใช้ TikTok ในช่องชื่อ หรือพิมพ์{" "}
-              <b className="font-medium text-ink">!เพลง</b> ตามด้วยชื่อเพลงในแชทไลฟ์
-              ส่งทีละน้อยก็นับรวม ครบเมื่อไรเพลงแรกของคุณจะลัดคิว
+            <p className="mt-0.5 text-muted">
+              ขอเพลงด้วยชื่อผู้ใช้ TikTok หรือพิมพ์ <b className="font-medium text-ink">!เพลง</b>{" "}
+              ในแชทไลฟ์ ส่งทีละน้อยก็นับรวม
             </p>
           </li>
         )}
         {donateMin > 0 && (
-          <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
-            <div className="min-w-0 flex-1 basis-64">
-              <p className="font-medium">
+          <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="font-medium text-ink">
                 โดเนท <span className="num">{baht(donateMin)}</span> ขึ้นไปผ่าน EasyDonate
               </p>
-              <p className="mt-1 max-w-prose text-sm text-muted">
+              <p className="mt-0.5 text-muted">
                 พิมพ์ <b className="font-medium text-ink">!เพลง</b> ตามด้วยชื่อเพลงในข้อความโดเนท
-                หรือวางลิงก์ YouTube ไว้ในข้อความ
               </p>
             </div>
             {donateHref && (
@@ -541,7 +536,7 @@ export function SkipOptions({ config }: { config: SongConfig }) {
                 href={donateHref}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-fill px-4 text-sm font-medium transition-colors hover:bg-fill-2"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-paper px-4 font-medium transition-colors hover:bg-fill-2"
               >
                 ไปหน้าโดเนท
                 <IconExternal className="h-3.5 w-3.5" />
@@ -550,7 +545,7 @@ export function SkipOptions({ config }: { config: SongConfig }) {
           </li>
         )}
       </ul>
-    </section>
+    </div>
   );
 }
 
@@ -562,14 +557,20 @@ export function QueueList({
   channelId,
   queued,
   loading = false,
+  config,
 }: {
   channelId: string;
   queued: SongRequest[];
   loading?: boolean;
+  /** ใส่มา = มีปุ่ม "วิธีลัดคิว" ข้างหัวข้อ (เฉพาะช่องที่เปิดลัดคิวไว้) */
+  config?: SongConfig;
 }) {
   const myUid = useMyUid();
   const calm = useReducedMotion();
   const [pulling, setPulling] = useState<string | null>(null);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const { giftMin, donateMin } = skipWays(config);
+  const canSkip = !!config && (giftMin > 0 || donateMin > 0);
 
   const pull = async (song: SongRequest) => {
     setPulling(song.id);
@@ -594,12 +595,29 @@ export function QueueList({
 
   return (
     <section aria-labelledby="queue-title">
-      <h2 id="queue-title" className="text-title font-bold">
-        คิวถัดไป
-        {!loading && requested.length > 0 && (
-          <span className="num ml-2 font-normal text-muted">{requested.length}</span>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="queue-title" className="text-title font-bold">
+          คิวถัดไป
+          {!loading && requested.length > 0 && (
+            <span className="num ml-2 font-normal text-muted">{requested.length}</span>
+          )}
+        </h2>
+        {canSkip && (
+          <button
+            type="button"
+            onClick={() => setSkipOpen((v) => !v)}
+            aria-expanded={skipOpen}
+            aria-controls="skip-panel"
+            className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-fill hover:text-ink aria-expanded:bg-fill aria-expanded:text-ink"
+          >
+            วิธีลัดคิว
+            <IconChevronDown
+              className={`h-4 w-4 transition-transform ${skipOpen ? "rotate-180" : ""}`}
+            />
+          </button>
         )}
-      </h2>
+      </div>
+      {canSkip && skipOpen && config && <SkipPanel config={config} id="skip-panel" />}
 
       {loading ? (
         <div className="mt-4 space-y-4" aria-busy="true">
