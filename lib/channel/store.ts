@@ -184,6 +184,29 @@ export async function createChannel(
   return fresh;
 }
 
+/**
+ * ให้คนนี้มีช่องของตัวเองอย่างน้อยหนึ่งช่อง — ผู้ดูแลเรียกตอนอนุมัติคำขอสตรีมเมอร์
+ *
+ * มีช่องอยู่แล้ว (เช่นถูกถอดสิทธิ์แล้วอนุมัติใหม่) = ไม่สร้างซ้ำ คืนช่องเดิม
+ * ช่องใหม่ใช้รหัสสุ่มเสมอ ไม่ใช้ uid เป็นชื่อเอกสาร — ชื่อเอกสารแบบนั้นเคยไปชน
+ * ช่องที่ถูกโอนเจ้าของ (@affarain) จนคนเปิดหน้าตั้งค่าแล้วไปโผล่ช่องคนอื่น
+ *
+ * firestore.rules ต้องเปิดให้ผู้ดูแลสร้างช่องที่ ownerUid เป็นคนอื่นได้
+ */
+export async function ensureChannelFor(
+  owner: { uid: string; email?: string | null },
+  name: string,
+): Promise<{ id: string; created: boolean }> {
+  const db = getDb();
+  if (!db) throw new Error("ยังไม่ได้ตั้งค่า Firebase");
+  const existing = await getDocs(
+    query(collection(db, COL), where("ownerUid", "==", owner.uid), limit(1)),
+  );
+  if (!existing.empty) return { id: existing.docs[0].id, created: false };
+  const made = await createChannel(owner, name);
+  return { id: made.id, created: true };
+}
+
 export const channelStore = {
   subscribe(onChange: () => void) {
     listeners.add(onChange);

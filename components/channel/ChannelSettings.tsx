@@ -18,6 +18,7 @@ import {
   findChannelByHandle,
   pushChannelAs,
 } from "@/lib/channel/store";
+import { settingsChannelId } from "@/lib/channel/pick";
 import { normalizeHandle, type Channel } from "@/lib/channel/types";
 import { DEFAULT_SONG_CONFIG, type SongConfig } from "@/lib/song/types";
 import PageHead from "../studio/PageHead";
@@ -97,18 +98,20 @@ export default function ChannelSettings() {
   /* รุ่นของร่างในหน่วยความจำ — ตัวข้อมูลจริงอ่านด้วย channelStore.draftFor(id) */
   useSyncExternalStore(channelStore.subscribe, channelStore.getSnapshot, channelStore.getServerSnapshot);
 
-  const { admin, uid: myUid } = useSiteRole();
+  const { admin, uid: myUid, loading: roleLoading } = useSiteRole();
   const { channels: ownChannels, loaded: myLoaded } = useOwnChannels(myUid);
   const [busy, setBusy] = useState(false);
 
   /*
     ช่องที่เปิดอยู่มาจาก #c= — รีเฟรชได้ แชร์ลิงก์ได้ และ "ช่องไหน" ไม่มีทางเดาผิด
-    ไม่มี #c= = ช่องแรกของตัวเอง ถ้ายังไม่มีเลยใช้ uid เป็นชื่อเอกสารของ "ช่องแรก"
-    (ตรงกับกติกาเดิมที่ช่องแรกของบัญชีใช้ uid เป็นชื่อเอกสาร)
+    ไม่มี #c= = ช่องแรกของตัวเอง ยังไม่มีเลย = ขึ้นปุ่มเปิดช่องใหม่ (เหตุผลใน settingsChannelId)
   */
   const hashChannel = useHashParam("c");
-  const fallbackId = ownChannels[0]?.id ?? (user ? user.uid : null);
-  const activeId = hashChannel || (myLoaded ? fallbackId : null);
+  const activeId = settingsChannelId({
+    hash: hashChannel,
+    ownIds: ownChannels.map((c) => c.id),
+    ownLoaded: myLoaded,
+  });
 
   /* สำเนาบนคลาวด์ของช่องที่เปิดอยู่ — ใช้เป็นต้นทางและใช้เทียบว่ามีอะไรค้าง */
   const { channel: live, loaded: liveLoaded } = useChannel(activeId);
@@ -119,6 +122,12 @@ export default function ChannelSettings() {
   const owned = !!channel && !!myUid && channel.ownerUid === myUid;
   const canManage = owned || admin;
   const editingOther = !!channel && !owned;
+  /*
+    ช่องของคนอื่นที่เราไม่มีสิทธิ์ — ห้ามเปิดหน้าแก้ให้ดู
+    ของเดิมเปิดฟอร์มของช่องนั้นเต็มหน้า (แค่ซ่อนปุ่มบันทึก) สตรีมเมอร์ใหม่ที่ได้ลิงก์
+    #c= ของ @affarain มาจึงเห็นช่อง affarain เหมือนเป็นช่องของตัวเอง
+  */
+  const foreign = !!channel && !owned && !admin;
 
   /*
     ยังไม่มีร่าง — ดึงของจริงจากคลาวด์มาก่อน ห้ามสร้างโครงว่างทันที
@@ -171,15 +180,22 @@ export default function ChannelSettings() {
     }
   }
 
-  if (!activeId || !channel) {
-    if (!myLoaded || (activeId && !liveLoaded)) return <SettingsSkeleton />;
+  if (!activeId || !channel || foreign) {
+    /* รอสิทธิ์ผู้ดูแลก่อน ไม่งั้นผู้ดูแลจะเห็น "ไม่ใช่ช่องของคุณ" แวบหนึ่ง */
+    if (!myLoaded || (activeId && !liveLoaded) || (foreign && roleLoading)) {
+      return <SettingsSkeleton />;
+    }
     return (
       <div className="space-y-8">
         <PageHead title="ตั้งค่าช่อง" />
         <EmptyState
-          title={hashChannel ? "ไม่พบช่องนี้" : "ยังไม่มีช่องของตัวเอง"}
+          title={
+            foreign ? "ช่องนี้ไม่ใช่ของคุณ" : hashChannel ? "ไม่พบช่องนี้" : "ยังไม่มีช่องของตัวเอง"
+          }
           description={
-            hashChannel
+            foreign
+              ? "ลิงก์นี้เป็นของช่องอื่น แก้ได้เฉพาะเจ้าของช่องกับผู้ดูแล กลับไปช่องของคุณ หรือเปิดช่องใหม่"
+              : hashChannel
               ? "ลิงก์นี้ชี้ไปที่ช่องที่ไม่มีแล้ว อาจถูกลบหรือคัดลอกรหัสมาไม่ครบ"
               : "เปิดช่องเพื่อรับคำขอเพลง คนดูจะขอเพลงผ่านลิงก์ของช่องคุณ"
           }

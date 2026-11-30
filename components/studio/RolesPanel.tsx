@@ -14,6 +14,8 @@ import {
   type StreamerRequest,
 } from "@/lib/backend/roles";
 import { watchUsers, type UserProfile } from "@/lib/backend/users";
+import { useAllChannels } from "@/hooks/useChannels";
+import { ensureChannelFor } from "@/lib/channel/store";
 import { formatThaiDate } from "@/lib/format";
 import { safeUrl } from "@/lib/safe";
 import AdminTeamPanel from "@/components/auth/AdminTeamPanel";
@@ -212,14 +214,23 @@ function RequestRow({
   ) => {
     setBusy(decision === "approved" ? "approve" : "reject");
     void decideStreamerRequest(req, decision, by, note)
-      .then(() =>
-        toast(
-          decision === "approved"
-            ? `อนุมัติแล้ว ${channel} เปิดคิวเพลงได้ทันที`
-            : "ปฏิเสธคำขอแล้ว",
-          decision === "approved" ? "success" : "info",
-        ),
-      )
+      .then((made) => {
+        if (decision === "rejected") toast("ปฏิเสธคำขอแล้ว", "info");
+        else if (made && !made.ok) {
+          toast(
+            `อนุมัติแล้ว แต่เปิดช่องให้ไม่สำเร็จ (${made.error}) กด “เปิดช่องให้” ในรายชื่อสตรีมเมอร์อีกครั้ง`,
+            "error",
+            8000,
+          );
+        } else {
+          toast(
+            made?.created
+              ? `อนุมัติแล้ว เปิดช่อง ${channel} ให้แล้ว`
+              : `อนุมัติแล้ว ${channel} เปิดคิวเพลงได้ทันที`,
+            "success",
+          );
+        }
+      })
       .catch((err) =>
         toast(
           `${decision === "approved" ? "อนุมัติ" : "ปฏิเสธ"}ไม่สำเร็จ (${
@@ -361,6 +372,32 @@ function StreamerRoster({
   const [confirming, setConfirming] = useState(false);
   /** ตัวเลือกคนกางเฉพาะตอนจะเพิ่ม — รายชื่อผู้ใช้ทั้งระบบยาวเกินจะวางค้างไว้ */
   const [adding, setAdding] = useState(false);
+  /** uid ที่กำลังเปิดช่องให้ */
+  const [opening, setOpening] = useState<string | null>(null);
+
+  /* ใครยังไม่มีช่อง — หน้านี้เป็นของผู้ดูแลเท่านั้น อ่านช่องทั้งระบบได้ */
+  const { channels, loaded: channelsLoaded } = useAllChannels(true);
+  const owners = useMemo(() => new Set(channels.map((c) => c.ownerUid)), [channels]);
+
+  /** เปิดช่องให้สตรีมเมอร์ที่ยังไม่มี — ใช้กับคนที่อนุมัติไปก่อนมีการเปิดช่องอัตโนมัติ */
+  const openFor = async (entry: StreamerEntry, name: string) => {
+    setOpening(entry.uid);
+    try {
+      const made = await ensureChannelFor(
+        { uid: entry.uid, email: byUid.get(entry.uid)?.email ?? entry.email ?? null },
+        entry.label && entry.label !== entry.uid ? entry.label : name,
+      );
+      toast(made.created ? `เปิดช่องให้ ${name} แล้ว` : `${name} มีช่องอยู่แล้ว`, "success");
+    } catch (err) {
+      toast(
+        `เปิดช่องไม่สำเร็จ (${err instanceof Error ? err.message : String(err)}) — publish firestore.rules รุ่นล่าสุดแล้วหรือยัง`,
+        "error",
+        8000,
+      );
+    } finally {
+      setOpening(null);
+    }
+  };
 
   const add = async () => {
     if (!picked) return;
@@ -462,6 +499,17 @@ function StreamerRoster({
                       </p>
                     )}
                   </div>
+
+                  {channelsLoaded && !owners.has(entry.uid) && (
+                    <Button
+                      variant="secondary"
+                      loading={opening === entry.uid}
+                      disabled={opening !== null}
+                      onClick={() => void openFor(entry, name)}
+                    >
+                      เปิดช่องให้
+                    </Button>
+                  )}
 
                   {entry.uid === meUid ? (
                     <Badge tone="ink">คุณ</Badge>
