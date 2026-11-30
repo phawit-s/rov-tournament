@@ -16,6 +16,7 @@ import {
 } from "firebase/firestore";
 import { authStore, getDb, hasBackend } from "@/lib/backend/firebase";
 import { restGetDoc } from "@/lib/backend/firestore-rest";
+import { stripUndefined } from "./clean";
 import { DEFAULT_CHANNEL, type Channel } from "./types";
 
 const COL = "channels";
@@ -177,7 +178,7 @@ export async function createChannel(
   const id = `ch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const fresh: Channel = { ...emptyChannel(owner, id), name: name.trim() };
   await setDoc(doc(db, COL, id), {
-    ...fresh,
+    ...stripUndefined(fresh),
     isPublic: true,
     syncedAt: serverTimestamp(),
   });
@@ -283,7 +284,7 @@ export async function pushChannelAs(channel: Channel, targetId: string): Promise
   delete slim.donateKeyGen;
   await setDoc(
     doc(db, COL, targetId),
-    { ...slim, isPublic: true, syncedAt: serverTimestamp() },
+    { ...stripUndefined(slim), isPublic: true, syncedAt: serverTimestamp() },
     { merge: true },
   );
 }
