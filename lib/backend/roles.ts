@@ -9,6 +9,7 @@ import {
   setDoc,
   type Unsubscribe,
 } from "firebase/firestore";
+import { ensureChannelFor } from "@/lib/channel/store";
 import { authStore, getDb, hasBackend } from "./firebase";
 
 /**
@@ -332,26 +333,46 @@ export async function withdrawStreamerRequest(uid: string): Promise<void> {
   await deleteDoc(doc(db, REQUESTS, uid));
 }
 
+/** ผลการเปิดช่องให้ตอนอนุมัติ — null = ไม่ได้อนุมัติ (ปฏิเสธ) */
+export type ApproveChannel =
+  | { ok: true; id: string; created: boolean }
+  | { ok: false; error: string }
+  | null;
+
 /**
  * ตัดสินใบ — อนุมัติแล้วต้องเขียนสิทธิ์ก่อน ค่อยติดสถานะ
  *
  * ถ้าสลับลำดับแล้วขั้นที่สองพลาด ใบจะขึ้นว่า "อนุมัติแล้ว" ทั้งที่ยังไม่มีสิทธิ์จริง
  * ซึ่งเป็นอาการที่ไล่หาสาเหตุยากที่สุด — ยอมให้เหลือใบ pending ที่มีสิทธิ์แล้วดีกว่า
+ *
+ * อนุมัติแล้วเปิดช่องให้เลย ตั้งชื่อตามที่เขากรอกในใบ — ไม่งั้นสตรีมเมอร์ใหม่เข้าสตูดิโอ
+ * แล้วเจอหน้าว่าง ต้องหาปุ่มเปิดช่องเอง เปิดช่องพลาด (เช่นกติการุ่นใหม่ยังไม่ publish)
+ * ไม่ทำให้การอนุมัติพลาดตาม — สิทธิ์มีแล้ว เขากดเปิดช่องเองในสตูดิโอได้
  */
 export async function decideStreamerRequest(
   req: StreamerRequest,
   decision: Exclude<RequestStatus, "pending">,
   by: { uid: string; label: string },
   reason?: string,
-): Promise<void> {
+): Promise<ApproveChannel> {
   const db = getDb();
   if (!db) throw new Error("ยังไม่ได้ตั้งค่า Firebase");
 
+  let channel: ApproveChannel = null;
   if (decision === "approved") {
     await grantStreamer(req.uid, req.channelName || req.name || req.uid, {
       email: req.email,
       grantedBy: by.label,
     });
+    try {
+      const made = await ensureChannelFor(
+        { uid: req.uid, email: req.email },
+        req.channelName || req.name || "ช่องใหม่",
+      );
+      channel = { ok: true, ...made };
+    } catch (err) {
+      channel = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   await setDoc(
@@ -364,4 +385,5 @@ export async function decideStreamerRequest(
     },
     { merge: true },
   );
+  return channel;
 }
