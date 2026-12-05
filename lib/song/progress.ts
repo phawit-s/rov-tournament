@@ -15,15 +15,8 @@ export type PlaybackProgress = {
   elapsed: number;
   /** ความยาวคลิปเป็นวินาที */
   duration: number;
-  /** สัดส่วน 0-1 สำหรับวาดแถบ */
+  /** สัดส่วน 0-1 สำหรับวาดแถบ (scaleX ของ .bar-fill ใน globals.css) */
   ratio: number;
-  /**
-   * ค่า animation-delay (ติดลบ) ที่ทำให้แอนิเมชัน CSS เริ่มกลางทางพอดี
-   *
-   * ใช้คู่กับ keyframes ที่วิ่ง scaleX จาก 0 ถึง 1 ยาวเท่าความยาวคลิป
-   * เบราว์เซอร์จะเดินแถบต่อเองบน compositor ไม่ต้องมี JS ขยับทีละเฟรม
-   */
-  delay: string;
 };
 
 /** เวลาเป็นวินาที -> "3:17" (เกินชั่วโมงก็เป็น "1:02:33") */
@@ -60,8 +53,6 @@ export function playbackProgress(
     elapsed,
     duration,
     ratio: elapsed / duration,
-    // ปัดทศนิยมทิ้ง ค่าจะได้ไม่เปลี่ยนทุกครั้งที่รีเรนเดอร์จนแอนิเมชันเริ่มใหม่
-    delay: `-${Math.round(elapsed)}s`,
   };
 }
 

@@ -4,7 +4,12 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { useNow } from "@/hooks/useClient";
 import { useArtPalette } from "@/hooks/useSong";
 import { NEUTRAL_PALETTE, type ArtPalette } from "@/lib/song/artwork";
-import { formatClock, isStalePlayback, playbackProgress } from "@/lib/song/progress";
+import {
+  formatClock,
+  isStalePlayback,
+  playbackProgress,
+  type PlaybackProgress,
+} from "@/lib/song/progress";
 import type { SongRequest } from "@/lib/song/types";
 import { thumbUrl } from "@/lib/song/youtube";
 import { IDLE_SURFACE, SHELL_PAD, WIDGET_TEXT as T } from "./WidgetShell";
@@ -169,9 +174,9 @@ function requestedBy(song: SongRequest): ReactNode {
  * ดีกว่าหายวับแล้วเหลือรูโหว่ตรงมุมที่คนดูเคยเห็นป้าย
  *
  * เรื่องความเบา (widget ค้างบนจอตลอดไลฟ์ บนเครื่องที่กำลังเข้ารหัสวิดีโอ):
- *   - แถบเวลาเป็น CSS keyframes ล้วน ไม่มี JS ขยับต่อเฟรม
- *   - มีแค่ตัวเลขเวลาที่อัปเดตวินาทีละครั้ง แยกเป็นคอมโพเนนต์ย่อย (Clock)
- *     รีเรนเดอร์เฉพาะข้อความสองคำ ไม่ลามไปทั้งการ์ด
+ *   - แถบเวลากับตัวเลขเวลาอัปเดตวินาทีละครั้งจากนาฬิกาตัวเดียวกัน แยกเป็นคอมโพเนนต์ย่อย (Progress)
+ *     รีเรนเดอร์เฉพาะเส้นกับข้อความสองคำ ไม่ลามไปทั้งการ์ด · ระหว่างวินาทีเส้นไหลด้วยทรานซิชัน
+ *     (transform ล้วน ไม่มี JS ขยับต่อเฟรม — ดู .bar-fill ใน globals.css)
  *   - ดูดสีจากปกครั้งเดียวตอนเปลี่ยนเพลง ไม่ใช่ทุกเรนเดอร์
  */
 export default function NowPlayingCard({
@@ -278,8 +283,8 @@ export default function NowPlayingCard({
 /**
  * แถบยาว 596 กว้าง — เพลงที่กำลังเล่นพร้อมคิวถัดไปสามเพลง เหมาะวางขอบล่างจอ
  *
- * ไม่มีตัวเลขเวลา มีแต่เส้นความคืบหน้าที่วิ่งด้วย CSS ล้วน แถบทั้งแถบจึง
- * รีเรนเดอร์เฉพาะตอนคิวเปลี่ยน ไม่มีอะไรเดินทุกวินาทีเลย
+ * ไม่มีตัวเลขเวลา มีแต่เส้นความคืบหน้า (LiveRunBar เดินวินาทีละครั้งเฉพาะตัวมันเอง)
+ * ส่วนอื่นของแถบรีเรนเดอร์เฉพาะตอนคิวเปลี่ยน
  *
  * หน้าเพจเป็นคนตัดสินว่าจะซ่อนแถบตอนคิวว่าง ตัวนี้ถือว่ามีของให้โชว์เสมอ
  */
@@ -325,13 +330,7 @@ export function NowPlayingBar({
               </p>
             </div>
           </div>
-          <RunBar
-            key={`${playing.id}:${playing.playedAt ?? ""}:${playing.duration ?? 0}`}
-            song={playing}
-            tint={look.tint}
-            height={3}
-            className="mt-[12px]"
-          />
+          <LiveRunBar song={playing} tint={look.tint} height={3} className="mt-[12px]" />
         </div>
       ) : (
         <p className="text-[20px] leading-[26px] font-bold" style={{ color: T.ink }}>
@@ -540,86 +539,77 @@ function EqBars({ color, height = 14 }: { color: string; height?: number }) {
  * — ประหยัดความสูงจนการ์ดสูงยังอยู่ในกรอบ 530 ได้ และอ่านเป็น "เล่นอยู่ที่ 1:23"
  */
 function Progress({ song, tint, dense }: { song: SongRequest; tint: string; dense: boolean }) {
+  /* เส้นกับตัวเลขใช้ now ตัวเดียวกัน — คิดแยกกันเมื่อไหร่ ก็มีโอกาสเห็นไม่ตรงกันอีก */
+  const now = useNow(1000);
+  const p = liveProgress(song, now);
   return (
     <>
-      <RunBar
-        key={`${song.id}:${song.playedAt ?? ""}:${song.duration ?? 0}`}
-        song={song}
-        tint={tint}
-        height={4}
-      />
+      {p && <RunBar song={song} p={p} tint={tint} height={4} />}
       <div
         className={`num flex items-center gap-[8px] ${
           dense ? "mt-[6px] h-[18px] text-[13px] leading-[18px]" : "mt-[8px] h-[20px] text-[14px] leading-[20px]"
         }`}
       >
         <EqBars color={tint} height={dense ? 12 : 14} />
-        <Clock song={song} />
+        {p && (
+          <>
+            <span style={{ color: T.soft }}>{formatClock(p.elapsed)}</span>
+            <span className="ml-auto" style={{ color: T.soft }}>
+              -{formatClock(p.duration - p.elapsed)}
+            </span>
+          </>
+        )}
       </div>
     </>
   );
 }
 
 /**
- * เส้นความคืบหน้าของเพลง — วิ่งด้วย .bar-run ล้วน ไม่มี JS ขยับสักเฟรม
+ * ความคืบหน้า ณ ตอนนี้ — null = ไม่โชว์เวลา
+ * (ยังไม่รู้ความยาวคลิป หรือค้างสถานะกำลังเล่นเพราะปิดตัวเล่นไปก่อนเพลงจบ "4:00 / -0:00" ไม่บอกอะไร)
+ */
+function liveProgress(song: SongRequest, now: number): PlaybackProgress | null {
+  if (isStalePlayback(song, now)) return null;
+  return playbackProgress(song, now);
+}
+
+/** เส้นที่เดินเองโดยไม่มีตัวเลข (แถบยาว) — นาฬิกาอยู่ในนี้ รีเรนเดอร์แค่เส้น */
+function LiveRunBar(props: { song: SongRequest; tint: string; height: number; className?: string }) {
+  const now = useNow(1000);
+  const p = liveProgress(props.song, now);
+  return p ? <RunBar {...props} p={p} /> : null;
+}
+
+/**
+ * เส้นความคืบหน้าของเพลง — ตำแหน่งมาจาก p ที่ผู้เรียกคิดทุกวินาที (ดู .bar-fill ใน globals.css)
  *
- * ★ คิดตำแหน่งเริ่มครั้งเดียวตอนสร้าง แล้วห้ามแก้ animation-delay อีก ★
- * เบราว์เซอร์ถือว่าค่าที่แก้กลางทาง "ใช้มาตั้งแต่ต้น" — ถ้าเลื่อน delay ตาม
- * เวลาที่ผ่านไปทุกวินาที แถบจะนับเวลาซ้ำสองรอบแล้ววิ่งเร็วเป็นสองเท่า
- * (ทดสอบแล้ว: ผ่านไป 4 วินาที แถบนำไป 4 วินาที) จึงให้ผู้เรียกใส่ key
- * ที่เปลี่ยนเฉพาะตอนเพลง/เวลาเริ่ม/ความยาวเปลี่ยน แล้วเก็บค่าแรกไว้ใน state
- *
- * ซ่อนไปเลยถ้ายังไม่รู้ความยาวคลิป (ตัวเล่นเป็นคนบอก อาจมาช้ากว่ารูป
- * หรือเป็นใบเก่าก่อนมีฟิลด์นี้) — พอความยาวมาถึง key เปลี่ยน แถบก็โผล่เอง
+ * เคยวิ่งเองด้วย keyframes + animation-delay ติดลบ แล้วเครื่องที่ตั้งลดการเคลื่อนไหว
+ * (TikTok LIVE Studio บน Windows ที่ปิดแอนิเมชัน) เห็นเส้นค้างที่จุดตอนโผล่ ขณะตัวเลขเดินต่อ
+ * key ผูกกับเพลง เวลาเริ่ม และความยาว — เปลี่ยนเพลงแล้วเส้นเริ่มที่ตำแหน่งจริง ไม่ไหลถอยหลังจากปลายเส้น
  */
 function RunBar({
   song,
+  p,
   tint,
   height,
   className = "",
 }: {
   song: SongRequest;
+  p: PlaybackProgress;
   tint: string;
   height: number;
   className?: string;
 }) {
-  const [p] = useState(() =>
-    isStalePlayback(song, Date.now()) ? null : playbackProgress(song, Date.now()),
-  );
-  if (!p) return null;
-
   return (
     <span
       className={`relative block overflow-hidden rounded-full ${className}`}
       style={{ height, background: "rgb(255 255 255 / 0.2)" }}
     >
       <span
-        className="bar-run absolute inset-0 rounded-full"
-        style={{
-          background: tint,
-          animationDuration: `${p.duration}s`,
-          animationDelay: p.delay,
-          // ใช้เฉพาะตอนผู้ใช้ปิดแอนิเมชัน แถบจะค้างที่ตำแหน่งจริงแทน
-          ["--at" as string]: p.ratio.toFixed(3),
-        }}
+        key={`${song.id}:${song.playedAt ?? ""}:${song.duration ?? 0}`}
+        className="bar-fill absolute inset-0 rounded-full"
+        style={{ background: tint, transform: `scaleX(${p.ratio.toFixed(4)})` }}
       />
     </span>
-  );
-}
-
-/** ตัวเลขเวลา — ตัวเดียวที่เดินทุกวินาที แยกออกมาให้รีเรนเดอร์แค่ตรงนี้ */
-function Clock({ song }: { song: SongRequest }) {
-  const now = useNow(1000);
-  const p = playbackProgress(song, now);
-  // ค้างสถานะกำลังเล่น (ปิดตัวเล่นไปก่อนเพลงจบ) — ตัวเลข "4:00 / -0:00" ไม่บอกอะไร
-  if (!p || isStalePlayback(song, now)) return null;
-
-  return (
-    <>
-      <span style={{ color: T.soft }}>{formatClock(p.elapsed)}</span>
-      <span className="ml-auto" style={{ color: T.soft }}>
-        -{formatClock(p.duration - p.elapsed)}
-      </span>
-    </>
   );
 }

@@ -326,22 +326,17 @@ input[type="radio"] {
 }
 
 /*
-  แถบความคืบหน้าของเพลง — duration เท่าความยาวคลิป delay ติดลบเท่าเวลาที่เล่นไปแล้ว
-  แถบโผล่ตรงตำแหน่งจริงทันทีแล้ววิ่งต่อเอง ไม่มี JS ขยับสักเฟรม
+  เส้นเวลาของเพลง — ตำแหน่ง (scaleX) มาจากนาฬิกาเดียวกับตัวเลขเวลา คิดใหม่ทุกวินาที
+  ทรานซิชัน 1 วินาทีแบบเส้นตรงเชื่อมแต่ละวินาทีให้ไหลต่อกัน (ขยับแค่ transform ไม่กระทบเลย์เอาต์)
+
+  ห้ามกลับไปใช้ keyframes ที่เริ่มกลางทางด้วย animation-delay ติดลบ: เครื่องที่ตั้งลดการเคลื่อนไหว
+  (Windows ปิดแอนิเมชัน · iPhone Reduce Motion) แอนิเมชันถูกปิด แถบค้างที่ตำแหน่งตอนโผล่
+  ขณะที่ตัวเลขเดินต่อ — ธ.ค. 2569 widget ใน TikTok LIVE Studio ค้างราว 5% ทุกเพลง ตัวเลขบอก 4:51
+  แบบนี้ลดการเคลื่อนไหวแล้วแค่ไม่ไหล (กระโดดวินาทีละขั้น) แต่ยังตรงกับตัวเลขเสมอ
 */
-@keyframes bar-run {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-.bar-run {
+.bar-fill {
   transform-origin: left center;
-  animation-name: bar-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+  transition: transform 1s linear;
   will-change: transform;
 }
 
@@ -357,10 +352,5 @@ input[type="radio"] {
   .eq-bar {
     animation: none !important;
     transform: scaleY(0.7) !important;
-  }
-  /* แถบเพลงค้างที่ตำแหน่งจริงตอนเปิด (--at = สัดส่วนที่เล่นไปแล้ว) */
-  .bar-run {
-    animation: none !important;
-    transform: scaleX(var(--at, 0)) !important;
   }
 }

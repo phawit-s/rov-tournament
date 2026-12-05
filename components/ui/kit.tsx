@@ -172,7 +172,13 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 
 /** โครงจางระหว่างรอข้อมูล ให้เห็นรูปร่างปลายทางก่อน */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <span className={`block animate-pulse rounded-thumb bg-fill ${className}`} aria-hidden />;
+  /*
+    ส่ง rounded-* มาเอง = ใช้อันนั้นแทนค่าเริ่มต้น
+    ถ้าปล่อยให้มีสองอันในกล่องเดียว ตัวที่ชนะคือตัวที่อยู่ท้ายในไฟล์ CSS ไม่ใช่ท้ายใน class
+    rounded-thumb ชนะ rounded-full / rounded-art / rounded-stage มาตลอด (โครงรูปโปรไฟล์กลมกลายเป็นเหลี่ยม)
+  */
+  const round = /(^|\s)rounded-/.test(className) ? "" : "rounded-thumb ";
+  return <span className={`block animate-pulse ${round}bg-fill ${className}`} aria-hidden />;
 }
 
 /** แปลง datetime-local <-> ISO */

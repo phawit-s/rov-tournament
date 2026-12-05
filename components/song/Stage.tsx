@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useNow } from "@/hooks/useClient";
 import { stageStyle, useArtPalette } from "@/hooks/useSong";
 import { formatClock, isStalePlayback, playbackProgress } from "@/lib/song/progress";
@@ -73,13 +73,10 @@ export default function Stage({
 }
 
 /**
- * แถบเวลาของเพลง — วิ่งด้วย CSS ล้วน (ดู .bar-run ใน globals.css)
+ * แถบเวลาของเพลง — เส้นกับตัวเลขคิดจาก `now` ตัวเดียวกัน จึงตรงกันเสมอ (ดู .bar-fill ใน globals.css)
  *
- * ตำแหน่งเริ่มของแถบ (animation-delay ติดลบ) คิดครั้งเดียวตอนแถบขึ้นจอ
- * ห้ามคิดใหม่ทุกวินาที — เปลี่ยน delay กลางทาง เบราว์เซอร์ถือว่าตั้งค่านั้นมาตั้งแต่ต้น
- * แถบจะกระโดดไปข้างหน้าอีกหนึ่งวินาทีทุกวินาที = วิ่งเร็วเป็นสองเท่า
- * key ผูกกับเพลง เวลาเริ่ม และความยาว — อย่างใดเปลี่ยน แถบเริ่มคิดใหม่เอง
- * ที่เดินทุกวินาทีมีแค่ตัวเลขเวลา (Clock)
+ * เคยให้เส้นวิ่งเองด้วย keyframes แล้วเครื่องที่ตั้งลดการเคลื่อนไหวเห็นเส้นค้างขณะตัวเลขเดิน
+ * key ผูกกับเพลง เวลาเริ่ม และความยาว — เปลี่ยนเพลงแล้วเส้นเริ่มใหม่ที่ตำแหน่งจริง ไม่ไหลถอยหลังจากปลายเส้น
  */
 export function PlaybackBar({ song }: { song: SongRequest }) {
   const now = useNow(1000);
@@ -89,30 +86,18 @@ export function PlaybackBar({ song }: { song: SongRequest }) {
 
   return (
     <div className="mt-4">
-      <RunBar key={`${song.id}:${song.playedAt}:${song.duration}`} song={song} />
+      <span className="relative block h-1 overflow-hidden rounded-full bg-ink/12">
+        <span
+          key={`${song.id}:${song.playedAt}:${song.duration}`}
+          className="bar-fill absolute inset-0 rounded-full bg-ink"
+          style={{ transform: `scaleX(${p.ratio.toFixed(4)})` }}
+        />
+      </span>
       <div className="num mt-1.5 flex justify-between text-xs text-muted">
         <span>{formatClock(p.elapsed)}</span>
         <span>-{formatClock(p.duration - p.elapsed)}</span>
       </div>
     </div>
-  );
-}
-
-function RunBar({ song }: { song: SongRequest }) {
-  const [p] = useState(() => playbackProgress(song, Date.now()));
-  if (!p) return null;
-  return (
-    <span className="relative block h-1 overflow-hidden rounded-full bg-ink/12">
-      <span
-        className="bar-run absolute inset-0 rounded-full bg-ink"
-        style={{
-          animationDuration: `${p.duration}s`,
-          animationDelay: p.delay,
-          // ใช้เฉพาะตอนผู้ใช้ปิดแอนิเมชัน แถบจะค้างที่ตำแหน่งจริงแทน
-          ["--at" as string]: p.ratio.toFixed(3),
-        }}
-      />
-    </span>
   );
 }
 
